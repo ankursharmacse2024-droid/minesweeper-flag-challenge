@@ -1,0 +1,442 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        (request.auth.token.email == 'technoman100769@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatarId', 'role', 'disabled',
+          'totalGames', 'completedGames', 'totalWins', 'totalPoints', 'bestScore',
+          'accuracy', 'achievements', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatarId', 'role', 'roleDisplay', 'disabled',
+          'totalGames', 'completedGames', 'totalWins', 'totalPoints', 'bestScore',
+          'accuracy', 'dailyStreak', 'achievements', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32
+        && data.role == 'player'
+        && data.disabled is bool
+        && data.totalGames is int && data.totalGames >= 0 && data.totalGames <= 1000000
+        && data.completedGames is int && data.completedGames >= 0 && data.completedGames <= data.totalGames
+        && data.totalWins is int && data.totalWins >= 0 && data.totalWins <= data.completedGames
+        && data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 100000000
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 1000000
+        && (data.accuracy is int || data.accuracy is float) && data.accuracy >= 0 && data.accuracy <= 100
+        && data.achievements is list && data.achievements.size() <= 50
+        && (data.achievements.size() == 0 || (data.achievements[0] is string && data.achievements[0].size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidDailyChallenge(data) {
+      return data.keys().hasAll([
+          'challengeId', 'dateUtc', 'difficulty', 'rows', 'cols',
+          'mines', 'status', 'scoringVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'challengeId', 'dateUtc', 'difficulty', 'rows', 'cols',
+          'mines', 'status', 'scoringVersion', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.challengeId)
+        && data.dateUtc is string && data.dateUtc.size() == 10 && data.dateUtc.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.rows is int && data.rows >= 5 && data.rows <= 40
+        && data.cols is int && data.cols >= 5 && data.cols <= 40
+        && data.mines is int && data.mines >= 1 && data.mines < (data.rows * data.cols)
+        && data.status in ['active', 'archived']
+        && data.scoringVersion is string && data.scoringVersion.size() >= 1 && data.scoringVersion.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameSession(data) {
+      return data.keys().hasAll([
+          'sessionId', 'uid', 'mode', 'challengeId', 'difficulty', 'attemptNumber', 'rows', 'cols',
+          'mines', 'status', 'score', 'elapsedSeconds', 'correctFlags', 'incorrectFlags',
+          'revealedCount', 'scoringVersion', 'serverSignature', 'flaggedForReview',
+          'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'uid', 'mode', 'challengeId', 'difficulty', 'attemptNumber', 'rows', 'cols',
+          'mines', 'status', 'score', 'elapsedSeconds', 'correctFlags', 'incorrectFlags',
+          'revealedCount', 'scoringVersion', 'serverSignature', 'flaggedForReview',
+          'startedAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId)
+        && isValidId(data.uid)
+        && data.mode in ['daily', 'classic', 'practice']
+        && data.challengeId is string && data.challengeId.size() <= 64
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 10000
+        && data.rows is int && data.rows >= 5 && data.rows <= 40
+        && data.cols is int && data.cols >= 5 && data.cols <= 40
+        && data.mines is int && data.mines >= 1 && data.mines < (data.rows * data.cols)
+        && data.status in ['active', 'won', 'lost', 'abandoned']
+        && data.score is int && data.score >= 0 && data.score <= 1000000
+        && data.elapsedSeconds is int && data.elapsedSeconds >= 0 && data.elapsedSeconds <= 86400
+        && data.correctFlags is int && data.correctFlags >= 0 && data.correctFlags <= data.mines
+        && data.incorrectFlags is int && data.incorrectFlags >= 0 && data.incorrectFlags <= (data.rows * data.cols)
+        && data.revealedCount is int && data.revealedCount >= 0 && data.revealedCount <= (data.rows * data.cols)
+        && data.scoringVersion is string && data.scoringVersion.size() >= 1 && data.scoringVersion.size() <= 32
+        && data.serverSignature is string && data.serverSignature.size() >= 16 && data.serverSignature.size() <= 128
+        && data.flaggedForReview is bool
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyPlayerResult(data) {
+      return data.keys().hasAll([
+          'uid', 'date', 'bestScore', 'bestCompletionTime', 'bestSessionId', 'attemptsCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'date', 'bestScore', 'bestCompletionTime', 'bestSessionId', 'attemptsCount', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 1000000
+        && data.bestCompletionTime is int && data.bestCompletionTime >= 0 && data.bestCompletionTime <= 86400
+        && isValidId(data.bestSessionId)
+        && data.attemptsCount is int && data.attemptsCount >= 1 && data.attemptsCount <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatarId', 'periodId', 'mode', 'difficulty', 'challengeDate',
+          'score', 'completionTime', 'accuracy', 'sessionId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatarId', 'periodId', 'mode', 'difficulty', 'challengeDate',
+          'score', 'completionTime', 'accuracy', 'sessionId', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32
+        && isValidId(data.periodId)
+        && data.mode in ['daily', 'classic']
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.challengeDate is string && data.challengeDate.size() == 10 && data.challengeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.score is int && data.score >= 0 && data.score <= 1000000
+        && data.completionTime is int && data.completionTime >= 0 && data.completionTime <= 86400
+        && (data.accuracy is int || data.accuracy is float) && data.accuracy >= 0 && data.accuracy <= 100
+        && isValidId(data.sessionId)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameHistoryRecord(data) {
+      return data.keys().hasAll([
+          'sessionId', 'uid', 'mode', 'challengeId', 'difficulty', 'attemptNumber', 'score',
+          'completionTime', 'result', 'correctFlags', 'incorrectFlags',
+          'revealedCount', 'scoringVersion', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'uid', 'mode', 'challengeId', 'difficulty', 'attemptNumber', 'score',
+          'completionTime', 'result', 'correctFlags', 'incorrectFlags',
+          'revealedCount', 'scoringVersion', 'createdAt'
+        ])
+        && isValidId(data.sessionId)
+        && isValidId(data.uid)
+        && data.mode in ['daily', 'classic', 'practice']
+        && data.challengeId is string && data.challengeId.size() <= 64
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 10000
+        && data.score is int && data.score >= 0 && data.score <= 1000000
+        && data.completionTime is int && data.completionTime >= 0 && data.completionTime <= 86400
+        && data.result in ['won', 'lost']
+        && data.correctFlags is int && data.correctFlags >= 0 && data.correctFlags <= 500
+        && data.incorrectFlags is int && data.incorrectFlags >= 0 && data.incorrectFlags <= 1000
+        && data.revealedCount is int && data.revealedCount >= 0 && data.revealedCount <= 1600
+        && data.scoringVersion is string && data.scoringVersion.size() >= 1 && data.scoringVersion.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGameConfiguration(data) {
+      return data.keys().hasAll([
+          'version', 'correctFlagPoints', 'incorrectFlagPenalty', 'safeRevealPoints',
+          'boardCompleteBonus', 'timeBonusMax', 'easyTargetSeconds',
+          'mediumTargetSeconds', 'hardTargetSeconds', 'dailyDifficulty', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'version', 'correctFlagPoints', 'incorrectFlagPenalty', 'safeRevealPoints',
+          'boardCompleteBonus', 'timeBonusMax', 'easyTargetSeconds',
+          'mediumTargetSeconds', 'hardTargetSeconds', 'dailyDifficulty', 'updatedBy', 'updatedAt'
+        ])
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 32
+        && data.correctFlagPoints is int && data.correctFlagPoints >= 0 && data.correctFlagPoints <= 10000
+        && data.incorrectFlagPenalty is int && data.incorrectFlagPenalty >= -10000 && data.incorrectFlagPenalty <= 0
+        && data.safeRevealPoints is int && data.safeRevealPoints >= 0 && data.safeRevealPoints <= 1000
+        && data.boardCompleteBonus is int && data.boardCompleteBonus >= 0 && data.boardCompleteBonus <= 50000
+        && data.timeBonusMax is int && data.timeBonusMax >= 0 && data.timeBonusMax <= 1000
+        && data.easyTargetSeconds is int && data.easyTargetSeconds >= 20 && data.easyTargetSeconds <= 1800
+        && data.mediumTargetSeconds is int && data.mediumTargetSeconds >= 30 && data.mediumTargetSeconds <= 3600
+        && data.hardTargetSeconds is int && data.hardTargetSeconds >= 60 && data.hardTargetSeconds <= 7200
+        && data.dailyDifficulty in ['easy', 'medium', 'hard']
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && incoming().disabled == false
+        && incoming().totalGames == 0
+        && incoming().completedGames == 0
+        && incoming().totalWins == 0
+        && incoming().totalPoints == 0
+        && incoming().bestScore == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'avatarId', 'disabled', 'totalGames', 'completedGames', 'totalWins',
+            'totalPoints', 'bestScore', 'accuracy', 'dailyStreak', 'achievements', 'updatedAt'
+          ])) ||
+          (isOwner(uid)
+            && existing().disabled == false
+            && incoming().disabled == existing().disabled
+            && incoming().role == existing().role
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarId', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'totalGames', 'completedGames', 'totalWins', 'totalPoints', 'bestScore',
+                'accuracy', 'dailyStreak', 'achievements', 'updatedAt'
+              ])
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(docId)
+          && docId == 'info'
+          && isOwner(uid)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == uid
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(docId)
+          && docId == 'info'
+          && (isOwner(uid) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming()) && incoming().uid == uid && incoming().grantedAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /dailyChallenges/{challengeId} {
+      allow get: if isValidId(challengeId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.status in ['active', 'archived'];
+      allow create: if isAdmin() && isValidId(challengeId) && isValidDailyChallenge(incoming()) && incoming().challengeId == challengeId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(challengeId) && isValidDailyChallenge(incoming()) && incoming().challengeId == existing().challengeId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(challengeId);
+    }
+
+    match /privateBoards/{challengeId} {
+      allow read, write: if false;
+    }
+
+    match /gameSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidGameSession(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().sessionId == sessionId
+        && incoming().status == 'active'
+        && incoming().flaggedForReview == false
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidGameSession(incoming())
+        && incoming().uid == existing().uid
+        && incoming().sessionId == existing().sessionId
+        && incoming().startedAt == existing().startedAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'flaggedForReview', 'updatedAt'
+          ])) ||
+          (existing().uid == request.auth.uid
+            && existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'score', 'elapsedSeconds', 'correctFlags', 'incorrectFlags',
+              'revealedCount', 'serverSignature', 'flaggedForReview', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /dailyPlayerResults/{resultId} {
+      allow get: if isValidId(resultId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(resultId)
+        && isValidDailyPlayerResult(incoming())
+        && incoming().uid == request.auth.uid
+        && resultId == (incoming().date + '_' + request.auth.uid)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/gameSessions/$(incoming().bestSessionId));
+      allow update: if isVerifiedUser()
+        && isValidId(resultId)
+        && isValidDailyPlayerResult(incoming())
+        && incoming().uid == existing().uid
+        && incoming().date == existing().date
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().uid == request.auth.uid
+            && incoming().bestScore >= existing().bestScore
+            && incoming().attemptsCount >= existing().attemptsCount
+            && exists(/databases/$(database)/documents/gameSessions/$(incoming().bestSessionId))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'bestScore', 'bestCompletionTime', 'bestSessionId', 'attemptsCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /leaderboards/{periodId}/entries/{uid} {
+      allow get: if isValidId(periodId) && isValidId(uid) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.score >= 0;
+      allow create: if isVerifiedUser()
+        && isValidId(periodId)
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == uid
+        && incoming().periodId == periodId
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/gameSessions/$(incoming().sessionId));
+      allow update: if isVerifiedUser()
+        && isValidId(periodId)
+        && isValidId(uid)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().periodId == existing().periodId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (uid == request.auth.uid
+            && incoming().score >= existing().score
+            && exists(/databases/$(database)/documents/gameSessions/$(incoming().sessionId))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'avatarId', 'mode', 'difficulty', 'challengeDate', 'score',
+              'completionTime', 'accuracy', 'sessionId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(periodId) && isValidId(uid);
+    }
+
+    match /gameHistory/{uid}/games/{sessionId} {
+      allow get: if isValidId(uid) && isValidId(sessionId) && (isOwner(uid) || isAdmin());
+      allow list: if isSignedIn() && (uid == request.auth.uid || isAdmin()) && resource.data.uid == uid;
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidId(sessionId)
+        && uid == request.auth.uid
+        && isValidGameHistoryRecord(incoming())
+        && incoming().uid == uid
+        && incoming().sessionId == sessionId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/gameSessions/$(sessionId));
+      allow update, delete: if isAdmin() && isValidId(uid) && isValidId(sessionId);
+    }
+
+    match /adminSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && isValidGameConfiguration(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

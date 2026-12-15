@@ -1,0 +1,8 @@
+{
+  "name": "Minesweeper Flag Challenge",
+  "description": "Competitive solo Minesweeper with deterministic Daily Challenges, server-validated scoring, Classic and Practice modes, real-time global leaderboards, and an Admin console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

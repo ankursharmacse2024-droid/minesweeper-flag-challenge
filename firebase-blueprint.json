@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe player profile and aggregate Minesweeper career statistics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "avatarId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "role": { "type": "string", "enum": ["player"] },
+        "roleDisplay": { "type": "string", "enum": ["Player", "Administrator"] },
+        "disabled": { "type": "boolean" },
+        "totalGames": { "type": "integer" },
+        "completedGames": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "bestScore": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "dailyStreak": { "type": "integer" },
+        "achievements": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "avatarId", "role", "disabled", "totalGames", "completedGames", "totalWins", "totalPoints", "bestScore", "accuracy", "achievements", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for a user's private contact information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator membership record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "DailyChallenge": {
+      "title": "DailyChallenge",
+      "description": "Public metadata for a UTC Daily Challenge board (never contains mine coordinates).",
+      "type": "object",
+      "properties": {
+        "challengeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateUtc": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "rows": { "type": "integer" },
+        "cols": { "type": "integer" },
+        "mines": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "scoringVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["challengeId", "dateUtc", "difficulty", "rows", "cols", "mines", "status", "scoringVersion", "createdAt", "updatedAt"]
+    },
+    "PrivateBoard": {
+      "title": "PrivateBoard",
+      "description": "Locked backend-only mine coordinates and seed for Daily Challenges and active boards.",
+      "type": "object",
+      "properties": {
+        "challengeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "minePositions": { "type": "array", "items": { "type": "integer" } },
+        "seedHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["challengeId", "minePositions", "seedHash", "createdAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Player's authoritative game session summary and verification receipt.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["daily", "classic", "practice"] },
+        "challengeId": { "type": "string", "maxLength": 64 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "attemptNumber": { "type": "integer" },
+        "rows": { "type": "integer" },
+        "cols": { "type": "integer" },
+        "mines": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "won", "lost", "abandoned"] },
+        "score": { "type": "integer" },
+        "elapsedSeconds": { "type": "integer" },
+        "correctFlags": { "type": "integer" },
+        "incorrectFlags": { "type": "integer" },
+        "revealedCount": { "type": "integer" },
+        "scoringVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "serverSignature": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "flaggedForReview": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "mode", "difficulty", "attemptNumber", "rows", "cols", "mines", "status", "score", "elapsedSeconds", "correctFlags", "incorrectFlags", "revealedCount", "scoringVersion", "serverSignature", "flaggedForReview", "startedAt", "updatedAt"]
+    },
+    "DailyPlayerResult": {
+      "title": "DailyPlayerResult",
+      "description": "Best validated result and attempt counter for a player on a UTC Daily Challenge date.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "bestScore": { "type": "integer" },
+        "bestCompletionTime": { "type": "integer" },
+        "bestSessionId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attemptsCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "date", "bestScore", "bestCompletionTime", "bestSessionId", "attemptsCount", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Ranked player score entry for daily, weekly, or all-time leaderboards.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "avatarId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "periodId": { "type": "string", "minLength": 3, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["daily", "classic"] },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "challengeDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "score": { "type": "integer" },
+        "completionTime": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "sessionId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "avatarId", "periodId", "mode", "difficulty", "challengeDate", "score", "completionTime", "accuracy", "sessionId", "updatedAt"]
+    },
+    "GameHistoryRecord": {
+      "title": "GameHistoryRecord",
+      "description": "Immutable completed game summary under a player's match history.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["daily", "classic", "practice"] },
+        "challengeId": { "type": "string", "maxLength": 64 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "attemptNumber": { "type": "integer" },
+        "score": { "type": "integer" },
+        "completionTime": { "type": "integer" },
+        "result": { "type": "string", "enum": ["won", "lost"] },
+        "correctFlags": { "type": "integer" },
+        "incorrectFlags": { "type": "integer" },
+        "revealedCount": { "type": "integer" },
+        "scoringVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "mode", "difficulty", "attemptNumber", "score", "completionTime", "result", "correctFlags", "incorrectFlags", "revealedCount", "scoringVersion", "createdAt"]
+    },
+    "GameConfiguration": {
+      "title": "GameConfiguration",
+      "description": "Admin-managed scoring rules, difficulty targets, and daily challenge policy.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "correctFlagPoints": { "type": "integer" },
+        "incorrectFlagPenalty": { "type": "integer" },
+        "safeRevealPoints": { "type": "integer" },
+        "boardCompleteBonus": { "type": "integer" },
+        "timeBonusMax": { "type": "integer" },
+        "easyTargetSeconds": { "type": "integer" },
+        "mediumTargetSeconds": { "type": "integer" },
+        "hardTargetSeconds": { "type": "integer" },
+        "dailyDifficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "correctFlagPoints", "incorrectFlagPenalty", "safeRevealPoints", "boardCompleteBonus", "timeBonusMax", "easyTargetSeconds", "mediumTargetSeconds", "hardTargetSeconds", "dailyDifficulty", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe player profile and aggregate career statistics."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII record storing user email."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry used for RBAC verification."
+    },
+    "/dailyChallenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/DailyChallenge" },
+      "description": "Public UTC Daily Challenge metadata."
+    },
+    "/privateBoards/{challengeId}": {
+      "schema": { "$ref": "#/entities/PrivateBoard" },
+      "description": "Server-only private mine coordinates; denied to all client SDK reads and writes."
+    },
+    "/gameSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Player game session records owned by uid."
+    },
+    "/dailyPlayerResults/{resultId}": {
+      "schema": { "$ref": "#/entities/DailyPlayerResult" },
+      "description": "Player best daily challenge score and attempt count keyed by YYYY-MM-DD_uid."
+    },
+    "/leaderboards/{periodId}/entries/{uid}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Leaderboard entries keyed by periodId (daily-YYYY-MM-DD, weekly-YYYY-Www, all-time) and uid."
+    },
+    "/gameHistory/{uid}/games/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameHistoryRecord" },
+      "description": "Completed match history records scoped to uid."
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/GameConfiguration" },
+      "description": "Admin-managed scoring and challenge configuration."
+    }
+  }
+}
